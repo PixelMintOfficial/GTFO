@@ -40,7 +40,7 @@ for p in [WEB, *ZIPS.values()]:
 
 if OUT.exists():
     shutil.rmtree(OUT)
-shutil.copytree(SITE, OUT)
+shutil.copytree(SITE, OUT, ignore=shutil.ignore_patterns('.gdignore', '*.import'))
 shutil.copytree(WEB, OUT / 'play')
 
 downloads = OUT / 'downloads'
