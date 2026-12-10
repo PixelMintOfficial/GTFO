@@ -11,10 +11,16 @@ scripts/intro_cutscene.gd plays it.
                    fire of re-entry, behind it.
   planet.png       PLANET_FRAMES frames of Araxys turning: red dust, the alien forest, ice caps.
   ship_orbit.png   the ship in space, small, engines lit (the same model as the wreck).
+  pov_*.png        the cockpit from the pilot's seat, and osh_*.png over the pilot's shoulder:
+                   a 3D cockpit through a perspective camera, in light layers the game stacks
+                   (tools/intro_cockpit.py says how). These replace cockpit.png in the cutscene;
+                   cockpit.png is still written for the earlier version (IntroCutsceneRoom).
+  planet_big.png   Araxys again, about 150 px in radius, for the view through the windshield.
   intro.json       sizes, and every position the script animates, in plate pixels:
                    cockpit.pilot (the astronaut's feet, facing N), radio (its LED), alarms (the
                    two red lamps), screens (console screens that flicker), sparks (where the
-                   console shorts out); planet.radius / centre / frames; ship.size / engines.
+                   console shorts out); planet.radius / centre / frames; ship.size / engines;
+                   pov / osh (each camera's layers and anchors); planet_big.
 
 Run: .venv/bin/python tools/intro_gen.py   (seconds; make intro)
 The ship's model lives in mars_map_gen.py (ship_parts) so the wreck and this match.
@@ -29,6 +35,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mars_map_gen as M  # noqa: E402
+import intro_cockpit as K  # noqa: E402
 
 A = M.A
 P_ = M.P_
@@ -36,7 +43,8 @@ OID = M.OID
 OUT = os.path.join(M.ROOT, 'assets', 'intro')
 PLATE = (384, 216)
 PLANET_FRAMES = 24
-PLANET_R = 34.0                    # world units: about 78 px across... radius in px = R / S
+PLANET_R = 34.0                    # world units: radius in px = R / S (about 78)
+PLANET_BIG_PX = 150.0              # the planet through the windshield, in px
 TAU = 2 * math.pi
 R45 = A.rz(math.pi / 4)            # local x -> the grid's +u, local y -> +v: a room on the diagonals
 
@@ -223,15 +231,15 @@ def decal_planet(phase):
     return decal
 
 
-def render_planet():
-    C = M.cam(0.0, 0.0, 120.0)
-    frames = [[P_('planet', A.Sphere(C, PLANET_R), 'red', 'planet', decal_planet(f / PLANET_FRAMES * TAU))]
+def render_planet(radius=PLANET_R, file='planet.png'):
+    C = M.cam(0.0, 0.0, 120.0 if radius <= PLANET_R else 40.0 + radius * 2.4)    # clear of the ground plane
+    frames = [[P_('planet', A.Sphere(C, radius), 'red', 'planet', decal_planet(f / PLANET_FRAMES * TAU))]
               for f in range(PLANET_FRAMES)]
     box = M.sprite_box(frames, pad=2)
     strip = np.concatenate([M.sprite_rgba(M.render_sprite(fp, box)) for fp in frames], axis=1)
     cx, cy = M.project(*C)
-    return strip, dict(file='planet.png', frames=PLANET_FRAMES, frame_size=[box[2], box[3]],
-                       centre=[round(cx - box[0], 1), round(cy - box[1], 1)], radius=round(PLANET_R / M.S, 1))
+    return strip, dict(file=file, frames=PLANET_FRAMES, frame_size=[box[2], box[3]],
+                       centre=[round(cx - box[0], 1), round(cy - box[1], 1)], radius=round(radius / M.S, 1))
 
 
 # ---------------------------------------------------------------- the ship in space
@@ -260,8 +268,15 @@ def main():
     M.save_png(Image.fromarray(planet), os.path.join(OUT, 'planet.png'))
     ship, sdata = render_ship()
     M.save_png(Image.fromarray(ship), os.path.join(OUT, 'ship_orbit.png'))
+    big, bdata = render_planet(PLANET_BIG_PX * M.S, 'planet_big.png')
+    M.save_png(Image.fromarray(big), os.path.join(OUT, 'planet_big.png'))
+    views = {}
+    for name, (layers, anchors) in K.render_views().items():
+        for layer in ('base', 'glow', 'red', 'emit'):
+            M.save_png(Image.fromarray(layers[layer]), os.path.join(OUT, f'{name}_{layer}.png'))
+        views[name] = dict(layers={k: f'{name}_{k}.png' for k in ('base', 'glow', 'red', 'emit')}, size=[K.W, K.H], **anchors)
     data = dict(note='The opening cutscene\'s art, from tools/intro_gen.py. Positions are pixels in each image.',
-                cockpit=cdata, planet=pdata, ship=sdata)
+                cockpit=cdata, planet=pdata, ship=sdata, planet_big=bdata, pov=views['pov'], osh=views['osh'])
     M.save_text(json.dumps(data, indent=2), os.path.join(OUT, 'intro.json'))
     # a quick look at all three, as the game shows them (over the night void)
     prev = Image.new('RGBA', (PLATE[0] * 2, PLATE[1]), (11, 9, 21, 255))
@@ -270,7 +285,17 @@ def main():
     prev.alpha_composite(pl, (PLATE[0] + 200 - pl.width // 2, PLATE[1] // 2 - pl.height // 2))
     prev.alpha_composite(Image.fromarray(ship), (PLATE[0] + 40, PLATE[1] - ship.shape[0] - 20))
     M.save_png(prev, os.path.join(OUT, 'preview.png'))
-    print(f'intro art -> {OUT}: cockpit {PLATE}, planet {PLANET_FRAMES} x {pdata["frame_size"]}, ship {sdata["size"]}')
+    # and the two cockpit views, dark as the game shows them, lit by the planet
+    for i, name in enumerate(('pov', 'osh')):
+        view = Image.new('RGBA', (K.W, K.H), (11, 9, 21, 255))
+        base = Image.open(os.path.join(OUT, f'{name}_base.png')).convert('RGBA')
+        dark = Image.fromarray((np.asarray(base, np.float32) * [0.3, 0.27, 0.4, 1.0]).astype(np.uint8))
+        view.alpha_composite(dark)
+        view.alpha_composite(Image.open(os.path.join(OUT, f'{name}_glow.png')).convert('RGBA'))
+        view.alpha_composite(Image.open(os.path.join(OUT, f'{name}_emit.png')).convert('RGBA'))
+        M.save_png(view, os.path.join(OUT, f'preview_{name}.png'))
+    print(f'intro art -> {OUT}: cockpit {PLATE}, planet {PLANET_FRAMES} x {pdata["frame_size"]}, big planet '
+          f'{bdata["frame_size"]}, ship {sdata["size"]}, cockpit views pov + osh')
 
 
 if __name__ == '__main__':

@@ -115,7 +115,9 @@ scripts/
                        glass_puzzle.gd / glass_repair_ui.gd: live glass jigsaw and sealing scan
   story/               the opening chapter: StoryState (session), PlayerProfile (the name, user://), Bot,
                        Bulkhead, BotDialogue, NameEntry, ObjectiveHUD, CommsMission, ReplyCutscene
-  intro_cutscene.gd    IntroCutscene: the opening - cockpit, orbit, descent, the crash, the hatch
+  intro_cutscene.gd    IntroCutscene: the opening - the cockpit from the pilot's eyes and over their
+                       shoulder, orbit, re-entry, the crash, the hatch
+  intro_cutscene_room.gd  IntroCutsceneRoom: the earlier opening (the cockpit as an iso cut-away room)
   crash_site.gd        the ship's fall, trench and impact, its hatch, and the smouldering wreck
   biome_fx.gd          live plants, bioluminescence, pools, ice glints, embers
   dome_fx.gd           dome rim lights, airlock blinkers, comms beacon, animated dome parts
@@ -142,7 +144,8 @@ tools/                 the pipeline (Python): generates everything in assets/
   astronaut_sprite_gen.py   the astronaut and the multitool: SDF model, rig, every animation
   godot_spriteframes.py     astronaut.json -> astronaut_frames.tres (SpriteFrames)
   mars_map_gen.py           the overworld: terrain, biomes, domes, props, plants, all map data
-  intro_gen.py              the opening cutscene's art: cockpit cut-away, Araxys turning, the ship in space
+  intro_gen.py              the opening cutscene's art: the cockpit's two camera views, Araxys turning, the ship
+  intro_cockpit.py          the cockpit's 3D model and the perspective camera that renders it (for intro_gen.py)
   props_gen.py              test props for the multitool and the list of dead lamps
   interior_gen.py           the base interior: rooms, machines, data
   nursery_gen.py            the approved nursery interior, walk grid and two airlocks, four views
@@ -166,7 +169,8 @@ data/bot_story.json         every placeholder name (the bot, the previous owner)
                             objectives and lore: change a name here and everything follows
 site/                  the landing page: index.html, style.css, main.js, img/ (game screenshots); built by tools/build_site.py
 assets/                (lowercase, always)
-  intro/                   the opening cutscene: cockpit.png, planet.png, ship_orbit.png, intro.json, preview
+  intro/                   the opening cutscene: pov_*/osh_* (the cockpit's light layers per camera), planet_big.png,
+                           planet.png, ship_orbit.png, intro.json, previews; cockpit.png is the room version's
   cultivation/             four-view wild plants, native colour/depth/glow sheets and inventory icons
   characters/astronaut/     generated sprite sheets, astronaut.json, astronaut_frames.tres, previews
   characters/Astronaut_in_his_space_suit/   OLD reference art, not used by the game; don't build on it
@@ -830,18 +834,31 @@ consts in the named files.
   F / Enter / Space / A / X finish a line or move on; Esc / B skips. Controls come back once
   F / X / Space are let go. Afterwards the objective and console read `RESCUE TEAM ETA 100 DAYS`.
   Every line is in `data/bot_story.json → reply`; sounds reuse the intro's radio and UI panels.
-- **Intro** (`intro_cutscene.gd`, `crash_site.gd`): once per run, about 33 s, letterboxed; any
-  key or button skips to the end (an `ANY KEY: SKIP` hint sits in the bottom bar).
-  - Cockpit: the astronaut at the helm of a cut-away cockpit, stars streaming past the
-    windscreen, Araxys rising behind it. Mission Control on the radio: closing in on the planet.
-  - Orbit: Araxys turning in space, the small ship gliding in. The crew before you built the
-    base and went silent; your mission: make the planet a place people can live.
-  - Descent: re-entry fire behind the windscreen, the cabin shaking, the master alarm and red
-    wash. A solar storm: the radiation warning breaks into static mid-word, SIGNAL LOST.
+- **Intro** (`intro_cutscene.gd`, `crash_site.gd`): once per run, about 40 s, letterboxed; any
+  key or button skips to the end (an `ANY KEY: SKIP` hint sits in the bottom bar). It is shot
+  like a film, cutting between the pilot's eyes and a camera behind them:
+  - First person: the pilot's seat in a dark cabin, gloved hands on the yoke, the huge windshield
+    ahead. Stars stream past, Araxys rises over the dash and its glow comes in through the glass,
+    lighting the cabin more and more; the nose strobe blinks beyond it, console LEDs blink.
+    Mission Control on the radio: closing in on the planet.
+  - Over the shoulder: the helmet and its antenna rim-lit by the planet filling the windshield.
+    The crew before you built the base and went silent.
+  - Orbit: Araxys turning in space, the small ship gliding in. Your mission: make the planet a
+    place people can live.
+  - First person again: re-entry fire fills the windshield and lights the cabin orange, the
+    cabin shakes, the master alarm washes it red. A solar storm: the radiation warning breaks
+    into static mid-word, the console sparks and the screens die. Over the shoulder, shaking
+    hard: SIGNAL LOST.
   - Outside: white-out, then the overworld: the ship tumbles in out of control, ploughs its
     trench by the base and slams to a stop (flash, shockwave, dust). Two thumps on the hatch,
     it blows off and tumbles into the dust, the astronaut steps out of the dark doorway, hops
     down and looks round. A last broken call, then DAY 1 and the controls.
+  - The cockpit is one 3D model (`intro_cockpit.py`) rendered from both seats in four light
+    layers - `_base` (the shapes, drawn very dark), `_glow` (what light through the windshield
+    reaches), `_red` (what the alarm lamps reach), `_emit` (screens, the antenna bulb) - which
+    the script tints and fades: planet light, then fire, then alarm red. Space, the planet and
+    the fire are drawn behind the see-through glass. The earlier cut-away room version is kept
+    (`--intro-design=room`, `IntroCutsceneRoom`).
   - The radio uses the bot's dialogue plate style (speaker tab, PixelFont typing); lines and
     the planet's name are in `data/bot_story.json → intro` and `names.planet` (`{PLANET}`).
   - Afterwards the wreck keeps smouldering, its hatch open and its door lying in the dust, in
@@ -1019,8 +1036,13 @@ a view sees the far side), `lid` (the blown door tumbling: `file`, `frames`, `fr
 `world`), `door` / `lands` (map px of the flight's ends) and `exit` (`world`: the ground point
 the astronaut hops down to, `doorway`: the sill, `sill`: its height above that ground; world
 positions in view 0's frame). `assets/intro/intro.json` (written by `intro_gen.py`): `cockpit`
-(`pilot.feet`, `radio`, `alarms`, `screens`, `sparks`, plate pixels), `planet` (`frames`,
-`frame_size`, `centre`, `radius`) and `ship` (`size`, `engines`).
+(the room version: `pilot.feet`, `radio`, `alarms`, `screens`, `sparks`, plate pixels), `planet`
+and `planet_big` (`file`, `frames`, `frame_size`, `centre`, `radius`), `ship` (`size`, `engines`),
+and the two cockpit cameras `pov` (first person) and `osh` (over the shoulder), each 384x216
+screen pixels: `layers` (`base` / `glow` / `red` / `emit` file names), `size`, `vanish` (where the
+stars stream from), `window` (the windshield's bounding rect), `alarms`, `strobe`, `leds` (`px`,
+`col`, `rate`, `phase`), `screens` (rects), `sparks`, and for `osh` the antenna `bulb`. Points
+may lie off screen (a lamp behind the camera still lights the cabin).
 
 The bot adds (§4.1): `bulkheads`, `bot` and `game.reserve_png` in every interior meta JSON (incl.
 the repaired variants; read by `Bulkhead`, `Bot`, `InteriorFX`), and `bot/bot.json` (read by
@@ -1076,6 +1098,8 @@ clear floor while keeping existing scrap/box IDs. Baked glass debris is replaced
 - Everything is drawn through **the same camera**: 2:1 pixel isometric, orthographic, 30°
   pitch, which can face the world from four sides (quarter turns, §4.9). Every view keeps the
   2:1 look.
+  The opening cutscene's cockpit is the one owner-approved perspective camera (first person
+  and over the shoulder, §12); it uses the same SDF renderer, ramps, cel steps and outline.
   The owner-approved Crack Repair inspection wall faces the orthographic camera directly
   for a flat UI view. Its default uses the owner's supplied panel images unchanged; legacy
   inspection versions use the same SDF renderer, machine materials and pixel shading.
@@ -1287,7 +1311,8 @@ Useful hooks:
 - `--turn=N`, `--turn-left` / `--turn-right`, `--turn-at=SECONDS` (when the turn fires, default 1)
 - `--dev-panel` (open the master control panel), `--dev-freeze=hunger,thirst,oxygen` (both, debug builds)
 - `--suit-light` (start with the suit's lamp lit; both scenes. It is off in an ordinary game)
-- overworld only: `--door`, `--intro` / `--no-intro`, `--zoom=L`, `--open-map`, `--debug`,
+- overworld only: `--door`, `--intro` / `--no-intro`, `--intro-design=room` (the earlier cut-away
+  cockpit), `--zoom=L`, `--open-map`, `--debug`,
   `--dome-mended=base|ROOM` (all main-base domes, or just that room, have whole glass)
 - interior only: `--cargo=burst|crescent|gash` (box under that pane, you on it),
   `--cargo-mended=N` (the first N panes mended first), `--cargo-land` (land on the box),
@@ -2020,3 +2045,13 @@ Write one line per decision: date — decision (who approved it).
   parallel, joins them and checks the SHA-256 in `downloads/manifest.json` before offering the file. The browser
   game moves to `/play/`. Tested in Chromium (a real download matched its checksum; desktop and phone layouts).
   Deployed to Vercel as `gtfo-araxys`. The sound credits (CC BY) are on the page.
+
+- 2026-12-10 — Owner: the opening must play like a real film, not a view of an iso cube.
+  The cockpit becomes one 3D model rendered through a perspective camera from two seats -
+  first person at the huge windshield and over the pilot's shoulder - an approved exception
+  to the single iso camera for this cutscene only (same SDF renderer, ramps, cel steps and
+  outline). The cabin is dark; its light comes in through the glass from the planet (later the
+  re-entry fire), from the blinking nose strobe and console LEDs, and from the red alarm. Shots
+  cut POV approach -> over the shoulder -> orbit -> POV re-entry -> over the shoulder -> the
+  crash outside. Lines, sounds and the crash/hatch/emergence are unchanged. The earlier
+  cut-away room is kept as `--intro-design=room`. Landing-page images get a `.gdignore`.

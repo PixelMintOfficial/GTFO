@@ -16,6 +16,7 @@ extends Node2D
 ##   --debug                print the player's position, ground height and map depth
 ##   --intro / --no-intro   force or skip the opening cutscene (skipped by default with --spawn/--walk)
 ##   --intro-skip-at=SECONDS  press a key that many seconds in (the cutscene's skip, as a player does it)
+##   --intro-design=room    the earlier opening, the cockpit as an isometric cut-away room (IntroCutsceneRoom)
 ##   --equip                take the multitool out right away
 ##   --use                  keep the multitool's use button held (after --equip)
 ##   --face=DX,DY           turn to face this screen direction before working
@@ -126,15 +127,15 @@ func _ready() -> void:
 	GameState.arrive = ""
 	var skip := args.has("no-intro") or args.has("spawn") or args.has("walk") or args.has("forage-at") or GameState.intro_done or arriving
 	if args.has("intro") or not skip:
-		var intro := IntroCutscene.new()                 # cockpit, orbit, descent, the crash, the hatch
+		var intro: CanvasLayer = IntroCutsceneRoom.new() if args.get("intro-design", "") == "room" else IntroCutscene.new()
 		add_child(intro)
-		intro.setup(player, crash, ambience)
+		intro.call("setup", player, crash, ambience)      # the opening: the cockpit, orbit, descent, the crash, the hatch
 		day_night.clock_panel.visible = false            # the time panel comes in once the opening is over
-		intro.finished.connect(func() -> void:
+		intro.connect("finished", func() -> void:
 			GameState.intro_done = true
 			day_night.clock_panel.visible = true
 			day_night.clock_panel.announce("DAY %d" % DayNight.day))
-		intro.play()
+		intro.call("play")
 	else:
 		GameState.intro_done = true
 	_run_test_hooks(args)

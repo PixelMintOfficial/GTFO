@@ -20,7 +20,7 @@
 #   make windows        regenerate only glass inspection assets
 #   make astronaut      regenerate the astronaut + SpriteFrames (slow, ~1000 frames)
 #   make map            regenerate the overworld (~35 min for four views, several GB of RAM)
-#   make intro          regenerate the opening cutscene's art: cockpit, planet, ship (seconds)
+#   make intro          regenerate the opening cutscene's art: cockpit (both cameras), planet, ship
 #   make tiles          re-cut the map's tiles from the pictures on disk (fast)
 #   make import         re-import assets into Godot (always after a regeneration)
 #   make check          all rooms + the test suites; fails on any error or warning
